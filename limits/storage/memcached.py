@@ -252,7 +252,7 @@ class MemcachedStorage(Storage, SlidingWindowCounterSupport, TimestampedSlidingW
             current_count = self.incr(
                 current_key, 2 * expiry, amount=amount, set_expiration_key=False
             )
-            actualised_previous_ttl = min(0, previous_ttl - (time.time() - now))
+            actualised_previous_ttl = max(0, previous_ttl - (time.time() - now))
             weighted_count = (
                 previous_count * actualised_previous_ttl / expiry + current_count
             )

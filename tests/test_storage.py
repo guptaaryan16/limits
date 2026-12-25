@@ -463,3 +463,69 @@ class TestStorageErrors:
             self.MyStorage(wrap_exceptions=wrap_exceptions).clear_sliding_window("", 1)
 
         self.assert_exception(exc.value, wrap_exceptions)
+
+
+class TestMemcachedSlidingWindowTTLClamp:
+    class _FakeMemcachedClient:
+        def __init__(self, data, on_incr=None):
+            self.data = dict(data)
+            self.on_incr = on_incr
+
+        def get_many(self, keys):
+            return {k: self.data[k] for k in keys if k in self.data}
+
+        def incr(self, key, amount=1, noreply=False):
+            if self.on_incr:
+                self.on_incr(self.data)
+            self.data[key] = self.data.get(key, 0) + amount
+            return self.data[key]
+
+        def decr(self, key, amount=1, noreply=False):
+            self.data[key] = self.data.get(key, 0) - amount
+            return self.data[key]
+
+        def add(self, key, value, expire=0, noreply=False):
+            if key in self.data:
+                return False
+            self.data[key] = value
+            return True
+
+    def _make_storage(self, fake_client):
+        class _TestMC(MemcachedStorage):
+            @property
+            def storage(self):
+                return fake_client
+
+        mc = object.__new__(_TestMC)
+        mc.call_memcached_func = lambda fn, *a, **kw: fn(*a, **kw)
+        mc.use_cas = False
+        return mc
+
+    def test_race_condition_uses_previous_window_ttl(self):
+        from unittest.mock import patch
+
+        fake = self._FakeMemcachedClient(
+            {"k/1": 4, "k/2": 0},
+            on_incr=lambda d: d.__setitem__("k/2", 2),
+        )
+        mc = self._make_storage(fake)
+        # At t=120.0 (start of 60s window), prev_ttl=60, prev_count=4, after race current_count=3.
+        # True weighted_count = 4 * 60/60 + 3 = 7 > limit(5) -> must reject and revert.
+        with patch("limits.storage.memcached.time.time", return_value=120.0):
+            assert mc.acquire_sliding_window_entry("k", 5, 60, 1) is False
+        assert fake.data["k/2"] == 2
+
+    def test_delayed_incr_clamps_ttl_to_zero_not_negative(self):
+        from unittest.mock import patch
+
+        times = iter([179.5, 181.5])
+        fake = self._FakeMemcachedClient(
+            {"k/1": 100, "k/2": 0},
+            on_incr=lambda d: d.__setitem__("k/2", 6),
+        )
+        mc = self._make_storage(fake)
+        # prev_ttl=0.5, elapsed=2.0 -> clamped to 0 (not -1.5); current_count=7 > limit(5) -> reject.
+        with patch("limits.storage.memcached.time.time", side_effect=lambda: next(times)):
+            assert mc.acquire_sliding_window_entry("k", 5, 60, 1) is False
+        assert fake.data["k/2"] == 6
+
