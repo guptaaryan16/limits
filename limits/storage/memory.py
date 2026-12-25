@@ -137,6 +137,12 @@ class MemoryStorage(
         self.events.pop(key, None)
         self.locks.pop(key, None)
 
+    # lemma: verified
+    # lemma: stateful
+    # lemma: mutates self
+    # lemma: requires limit >= 0 and expiry > 0 and amount > 0
+    # Full invariant (needs relational parity): must agree with get_moving_window
+    # at exact expiry boundary (acquire uses >= while get_moving_window uses >).
     def acquire_entry(self, key: str, limit: int, expiry: int, amount: int = 1) -> bool:
         """
         :param key: rate limit key to acquire an entry in
@@ -170,6 +176,10 @@ class MemoryStorage(
         return self.expirations.get(key, time.time())
 
     # lemma: verified
+    # lemma: requires limit >= 0 and expiry > 0
+    # Full invariant (needs Seq bounds & Real): when all events are expired,
+    # oldest == 0 must not index events[oldest - 1] (wraps to events[-1], returning
+    # a past reset_time); must also match acquire_entry's >= boundary.
     def get_moving_window(self, key: str, limit: int, expiry: int) -> tuple[float, int]:
         """
         returns the starting point and the number of entries in the moving

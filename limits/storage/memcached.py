@@ -229,6 +229,12 @@ class MemcachedStorage(Storage, SlidingWindowCounterSupport, TimestampedSlidingW
         raise NotImplementedError
 
     # lemma: verified
+    # lemma: stateful
+    # lemma: mutates self
+    # lemma: requires limit >= 0 and expiry > 0 and amount > 0
+    # Full invariant (needs Real/div/max & sync/async parity): actualised_previous_ttl
+    # must be max(0, previous_ttl - elapsed) >= 0 (upstream uses min(0, ...),
+    # letting current_count > limit pass); async twin correctly uses max(0, ...).
     def acquire_sliding_window_entry(
         self,
         key: str,

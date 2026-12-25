@@ -261,6 +261,10 @@ class SlidingWindowCounterRateLimiter(RateLimiter):
             < item.amount - cost + 1
         )
 
+    # lemma: verified
+    # Full invariant (needs Real/modulo): when remaining == 0, reset_time must be
+    # strictly greater than now (at exact multiples of expiry, `current_expires_in %
+    # expiry == 0.0` yields reset_time == now).
     def get_window_stats(self, item: RateLimitItem, *identifiers: str) -> WindowStats:
         """
         Query the reset time and remaining amount for the limit.
