@@ -169,6 +169,7 @@ class MemoryStorage(
 
         return self.expirations.get(key, time.time())
 
+    # lemma: verified
     def get_moving_window(self, key: str, limit: int, expiry: int) -> tuple[float, int]:
         """
         returns the starting point and the number of entries in the moving

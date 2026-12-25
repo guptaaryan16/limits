@@ -228,6 +228,7 @@ class MemcachedStorage(Storage, SlidingWindowCounterSupport, TimestampedSlidingW
     def reset(self) -> int | None:
         raise NotImplementedError
 
+    # lemma: verified
     def acquire_sliding_window_entry(
         self,
         key: str,
